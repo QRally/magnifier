@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en-GB" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <title>RODGE Magnifier</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            oled: '#000000',
+            surface: '#121212',
+            surfaceLight: '#1E1E1E',
+            safety: '#FFD700',
+            safetyDark: '#E6C200',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Core OLED styling & mobile touch hardening */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      background-color: #000000;
+      color: #FFFFFF;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Hide scrollbars on horizontal filter strip */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Custom high-contrast range sliders (48px+ touch target area) */
+    input[type="range"].rodge-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 36px;
+      background: transparent;
+      cursor: pointer;
+      touch-action: pan-x;
+    }
+    input[type="range"].rodge-slider:focus {
+      outline: none;
+    }
+    input[type="range"].rodge-slider::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 9999px;
+      background: #2A2A2A;
+    }
+    input[type="range"].rodge-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 28px;
+      height: 28px;
+      margin-top: -10px;
+      border-radius: 9999px;
+      background: #FFD700;
+      border: 3px solid #000000;
+      box-shadow: 0 0 0 2px #FFD700, 0 2px 8px rgba(0, 0, 0, 0.7);
+      transition: transform 0.1s ease;
+    }
+    input[type="range"].rodge-slider:active::-webkit-slider-thumb {
+      transform: scale(1.12);
+    }
+    input[type="range"].rodge-slider::-moz-range-track {
+      height: 8px;
+      border-radius: 9999px;
+      background: #2A2A2A;
+    }
+    input[type="range"].rodge-slider::-moz-range-thumb {
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      background: #FFD700;
+      border: 3px solid #000000;
+      box-shadow: 0 0 0 2px #FFD700, 0 2px 8px rgba(0, 0, 0, 0.7);
+    }
+
+    /* Brightness slider subtle white thumb */
+    input[type="range"].rodge-slider-white::-webkit-slider-thumb {
+      background: #FFFFFF;
+      box-shadow: 0 0 0 2px #FFFFFF, 0 2px 8px rgba(0, 0, 0, 0.7);
+    }
+    input[type="range"].rodge-slider-white::-moz-range-thumb {
+      background: #FFFFFF;
+      box-shadow: 0 0 0 2px #FFFFFF, 0 2px 8px rgba(0, 0, 0, 0.7);
+    }
+
+    /* Viewport safe areas */
+    .safe-top {
+      padding-top: max(0.5rem, env(safe-area-inset-top));
+    }
+    .safe-bottom {
+      padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    }
+
+    /* Subtle pulse for LIVE badge dot */
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.9); }
+    }
+    .live-dot {
+      animation: livePulse 1.8s ease-in-out infinite;
+    }
+
+    /* Ensure canvas & video fill cleanly */
+    #viewport {
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="bg-oled text-white flex flex-col">
+
+  <!-- Hidden SVG Filter for High-Visibility Yellow on Black -->
+  <svg width="0" height="0" class="absolute pointer-events-none" aria-hidden="true">
+    <defs>
+      <filter id="yellow-on-black-filter" color-interpolation-filters="sRGB">
+        <!-- Convert luminance to high-contrast greyscale -->
+        <feColorMatrix type="matrix" values="
+          0.299 0.587 0.114 0 0
+          0.299 0.587 0.114 0 0
+          0.299 0.587 0.114 0 0
+          0     0     0     1 0" result="gray" />
+        <!-- Boost contrast sharply to isolate print/edges -->
+        <feComponentTransfer in="gray" result="thresh">
+          <feFuncR type="linear" slope="3.2" intercept="-0.95" />
+          <feFuncG type="linear" slope="3.2" intercept="-0.95" />
+          <feFuncB type="linear" slope="3.2" intercept="-0.95" />
+        </feComponentTransfer>
+        <!-- Map white to safety yellow (#FFD700) and dark to OLED black -->
+        <feColorMatrix in="thresh" type="matrix" values="
+          1.0   0     0     0 0
+          0     0.843 0     0 0
+          0     0     0.0   0 0
+          0     0     0     1 0" />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Hidden File Input for Open Image fallback -->
+  <input
+    type="file"
+    id="imageFileInput"
+    accept="image/*"
+    class="hidden"
+    aria-label="Open image from device"
+  />
+
+  <!-- Top Minimal Status Bar -->
+  <header class="safe-top z-30 flex items-center justify-between px-3 pb-2 bg-oled/90 border-b border-white/10 backdrop-blur-md shrink-0">
+    <div class="flex items-center gap-2 min-w-0">
+      <!-- Brand icon (Loupe) -->
+      <div class="w-8 h-8 rounded-lg bg-safety text-oled flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path stroke-linecap="round" d="M20 20l-3.8-3.8"></path>
+        </svg>
+      </div>
+      <div class="truncate">
+        <h1 class="text-sm font-extrabold tracking-tight leading-none text-white">
+          RODGE <span class="text-safety">Magnifier</span>
+        </h1>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- Live / Frozen Status Badge -->
+      <div
+        id="statusBadge"
+        class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+      >
+        <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+        <span id="statusText">LIVE</span>
+      </div>
+
+      <!-- Current Zoom Readout -->
+      <div
+        id="zoomReadout"
+        class="min-w-[54px] text-center px-2.5 py-1 rounded-full bg-safety/15 border border-safety/40 text-safety font-extrabold text-sm tabular-nums"
+      >
+        1.0x
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Full-Viewport Live / Frozen Viewfinder -->
+  <main id="viewport" class="relative flex-1 w-full bg-oled overflow-hidden flex items-center justify-center">
+    <!-- Live Camera Video Element -->
+    <video
+      id="videoEl"
+      autoplay
+      playsinline
+      muted
+      class="absolute inset-0 w-full h-full object-cover origin-center will-change-transform"
+    ></video>
+
+    <!-- Frozen Frame / Uploaded Image Interactive Canvas -->
+    <canvas
+      id="freezeCanvas"
+      class="hidden absolute inset-0 w-full h-full touch-none"
+    ></canvas>
+
+    <!-- Subtle Centre Crosshair Guide (helps align tiny text) -->
+    <div id="reticle" class="pointer-events-none absolute inset-0 flex items-center justify-center opacity-25">
+      <div class="relative w-12 h-12">
+        <div class="absolute top-1/2 left-0 w-3 h-[1.5px] -translate-y-1/2 bg-safety"></div>
+        <div class="absolute top-1/2 right-0 w-3 h-[1.5px] -translate-y-1/2 bg-safety"></div>
+        <div class="absolute left-1/2 top-0 h-3 w-[1.5px] -translate-x-1/2 bg-safety"></div>
+        <div class="absolute left-1/2 bottom-0 h-3 w-[1.5px] -translate-x-1/2 bg-safety"></div>
+      </div>
+    </div>
+
+    <!-- Floating Quick-Action Overlay (Right edge, thumb-friendly when frozen/live) -->
+    <div class="absolute top-3 right-3 z-20 flex flex-col gap-2">
+      <!-- Switch Camera Button -->
+      <button
+        id="switchCamBtn"
+        type="button"
+        title="Switch camera"
+        aria-label="Switch camera"
+        class="hidden w-12 h-12 rounded-2xl bg-surface/85 backdrop-blur-md border border-white/15 text-white active:scale-95 transition flex items-center justify-center shadow-lg"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h3l2-2h6l2 2h3a2 2 0 012 2v9a2 2 0 01-2 2H4a2 2 0 01-2-2V9a2 2 0 012-2z"></path>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 13a3 3 0 005.2 2M15 13a3 3 0 00-5.2-2"></path>
+        </svg>
+      </button>
+
+      <!-- Open Image Button (Always accessible) -->
+      <button
+        id="openImgTopBtn"
+        type="button"
+        title="Open image from gallery"
+        aria-label="Open image from gallery"
+        class="w-12 h-12 rounded-2xl bg-surface/85 backdrop-blur-md border border-white/15 text-white active:scale-95 transition flex items-center justify-center shadow-lg"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+          <circle cx="9" cy="10" r="1.5"></circle>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 20"></path>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Floating Frozen Toolbar (Pan hint + Reset View + Save Snap) -->
+    <div
+      id="frozenTools"
+      class="hidden absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none"
+    >
+      <div class="pointer-events-auto px-3 py-1.5 rounded-full bg-oled/80 border border-white/15 text-[11px] font-medium text-white/85 backdrop-blur-md">
+        Drag to pan • Pinch to zoom
+      </div>
+
+      <div class="pointer-events-auto flex items-center gap-2">
+        <button
+          id="resetViewBtn"
+          type="button"
+          class="min-h-[44px] px-3.5 rounded-xl bg-surface/90 border border-white/20 text-white text-xs font-semibold active:scale-95 transition flex items-center gap-1.5 shadow-lg"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 9A8 8 0 006.3 5.3L4 9M4 15a8 8 0 0013.7 3.7L20 15"></path>
+          </svg>
+          Reset
+        </button>
+
+        <button
+          id="saveSnapBtn"
+          type="button"
+          class="min-h-[44px] px-3.5 rounded-xl bg-safety text-oled text-xs font-bold active:scale-95 transition flex items-center gap-1.5 shadow-lg"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16"></path>
+          </svg>
+          Save Snap
+        </button>
+      </div>
+    </div>
+
+    <!-- Hardware Zoom Indicator Pill (subtle top-left) -->
+    <div
+      id="hwZoomBadge"
+      class="hidden absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-oled/75 border border-safety/35 text-[10px] font-semibold text-safety/95 backdrop-blur-md"
+    >
+      HW + Digital Zoom
+    </div>
+
+    <!-- Error / Fallback Overlay -->
+    <div
+      id="errorOverlay"
+      class="hidden absolute inset-0 z-40 bg-oled/95 backdrop-blur-sm flex items-center justify-center p-6"
+    >
+      <div class="w-full max-w-sm bg-surface border border-white/15 rounded-3xl p-6 text-center shadow-2xl">
+        <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-400 flex items-center justify-center">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"></path>
+          </svg>
+        </div>
+        <h2 id="errorTitle" class="text-lg font-bold text-white mb-2">Camera Unavailable</h2>
+        <p id="errorMessage" class="text-sm text-white/75 leading-relaxed mb-6">
+          Unable to access the rear camera. Please check browser permissions or ensure you are opening this app over HTTPS.
+        </p>
+        <div class="flex flex-col gap-3">
+          <button
+            id="openImgErrorBtn"
+            type="button"
+            class="w-full min-h-[52px] rounded-2xl bg-safety text-oled font-extrabold text-sm tracking-wide active:scale-[0.98] transition flex items-center justify-center gap-2"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+              <circle cx="9" cy="10" r="1.5"></circle>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 20"></path>
+            </svg>
+            Open Image
+          </button>
+          <button
+            id="retryCamBtn"
+            type="button"
+            class="w-full min-h-[48px] rounded-2xl bg-surfaceLight border border-white/15 text-white font-semibold text-sm active:scale-[0.98] transition"
+          >
+            Retry Camera
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Non-blocking Toast Message -->
+    <div
+      id="toast"
+      class="pointer-events-none opacity-0 translate-y-2 transition-all duration-200 absolute top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-surfaceLight border border-safety/50 text-white text-xs font-semibold shadow-xl whitespace-nowrap"
+    >
+      Message
+    </div>
+  </main>
+
+  <!-- Bottom Control Dock (One-Handed OLED Layout) -->
+  <section class="safe-bottom z-30 bg-surface border-t border-white/10 px-3 pt-2.5 flex flex-col gap-2.5 shrink-0">
+
+    <!-- Row 1: High-Contrast Visual Aid Filter Strip -->
+    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5" role="group" aria-label="Visual aid filters">
+      <button
+        type="button"
+        data-filter="normal"
+        class="filter-btn shrink-0 min-h-[42px] px-3.5 rounded-xl text-xs font-bold border transition active:scale-95"
+      >
+        Normal
+      </button>
+      <button
+        type="button"
+        data-filter="high-contrast"
+        class="filter-btn shrink-0 min-h-[42px] px-3.5 rounded-xl text-xs font-bold border transition active:scale-95"
+      >
+        High Contrast
+      </button>
+      <button
+        type="button"
+        data-filter="bw-sharp"
+        class="filter-btn shrink-0 min-h-[42px] px-3.5 rounded-xl text-xs font-bold border transition active:scale-95"
+      >
+        B&amp;W Sharp
+      </button>
+      <button
+        type="button"
+        data-filter="inverted"
+        class="filter-btn shrink-0 min-h-[42px] px-3.5 rounded-xl text-xs font-bold border transition active:scale-95"
+      >
+        Inverted
+      </button>
+      <button
+        type="button"
+        data-filter="yellow-black"
+        class="filter-btn shrink-0 min-h-[42px] px-3.5 rounded-xl text-xs font-bold border transition active:scale-95"
+      >
+        Yellow on Black
+      </button>
+    </div>
+
+    <!-- Row 2: Zoom Slider + Quick Presets -->
+    <div class="flex flex-col gap-1">
+      <div class="flex items-center gap-2.5">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-white/60 w-10 shrink-0">Zoom</span>
+        <input
+          id="zoomSlider"
+          type="range"
+          min="1.0"
+          max="10.0"
+          step="0.1"
+          value="1.0"
+          class="rodge-slider flex-1"
+          aria-label="Zoom level"
+        />
+        <span id="zoomSliderLabel" class="text-xs font-extrabold text-safety w-10 text-right tabular-nums shrink-0">1.0x</span>
+      </div>
+
+      <!-- Quick Zoom Preset Buttons -->
+      <div class="grid grid-cols-5 gap-1.5">
+        <button type="button" data-zoom="1" class="zoom-preset min-h-[38px] rounded-xl text-xs font-bold border transition active:scale-95">1x</button>
+        <button type="button" data-zoom="2" class="zoom-preset min-h-[38px] rounded-xl text-xs font-bold border transition active:scale-95">2x</button>
+        <button type="button" data-zoom="4" class="zoom-preset min-h-[38px] rounded-xl text-xs font-bold border transition active:scale-95">4x</button>
+        <button type="button" data-zoom="6" class="zoom-preset min-h-[38px] rounded-xl text-xs font-bold border transition active:scale-95">6x</button>
+        <button type="button" data-zoom="8" class="zoom-preset min-h-[38px] rounded-xl text-xs font-bold border transition active:scale-95">8x</button>
+      </div>
+    </div>
+
+    <!-- Row 3: Brightness / Exposure Slider -->
+    <div class="flex items-center gap-2.5">
+      <span class="text-[11px] font-bold uppercase tracking-wider text-white/60 w-10 shrink-0 flex items-center gap-1" title="Brightness">
+        <svg class="w-4 h-4 text-white/80" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"></path>
+        </svg>
+      </span>
+      <input
+        id="brightnessSlider"
+        type="range"
+        min="50"
+        max="200"
+        step="5"
+        value="100"
+        class="rodge-slider rodge-slider-white flex-1"
+        aria-label="Brightness level"
+      />
+      <span id="brightnessLabel" class="text-xs font-bold text-white/85 w-10 text-right tabular-nums shrink-0">100%</span>
+    </div>
+
+    <!-- Row 4: Primary Thumb-Friendly Action Row (Torch | FREEZE / LIVE | Open Image / Reset) -->
+    <div class="grid grid-cols-[1fr_1.6fr_1fr] gap-2.5 pt-0.5">
+      <!-- Torch Toggle -->
+      <button
+        id="torchBtn"
+        type="button"
+        aria-label="Toggle torch"
+        class="min-h-[56px] rounded-2xl bg-surfaceLight border border-white/15 text-white font-bold text-xs flex flex-col items-center justify-center gap-0.5 active:scale-95 transition"
+      >
+        <svg id="torchIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path>
+        </svg>
+        <span id="torchLabel" class="text-[11px]">Torch</span>
+      </button>
+
+      <!-- Prominent FREEZE / LIVE Toggle -->
+      <button
+        id="freezeBtn"
+        type="button"
+        aria-label="Freeze or resume live view"
+        class="min-h-[56px] rounded-2xl bg-safety text-oled font-extrabold text-base tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-safety/20 active:scale-[0.97] transition"
+      >
+        <svg id="freezeIcon" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+          <rect x="6" y="5" width="4.5" height="14" rx="1"></rect>
+          <rect x="13.5" y="5" width="4.5" height="14" rx="1"></rect>
+        </svg>
+        <span id="freezeText">FREEZE</span>
+      </button>
+
+      <!-- Quick Save / Reset / Open Image toggle -->
+      <button
+        id="secondaryActionBtn"
+        type="button"
+        aria-label="Save snapshot or open image"
+        class="min-h-[56px] rounded-2xl bg-surfaceLight border border-white/15 text-white font-bold text-xs flex flex-col items-center justify-center gap-0.5 active:scale-95 transition"
+      >
+        <svg id="secondaryIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+          <circle cx="9" cy="10" r="1.5"></circle>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 20"></path>
+        </svg>
+        <span id="secondaryLabel" class="text-[11px]">Open Image</span>
+      </button>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. STATE & LOCALSTORAGE PERSISTENCE
+      // ============================================================
+      const STORAGE_KEY = 'rodge_magnifier_prefs_v1';
+
+      const defaultPrefs = {
+        zoom: 1.0,
+        brightness: 100,
+        filter: 'normal',
+      };
+
+      function loadPrefs() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { ...defaultPrefs };
+          const parsed = JSON.parse(raw);
+          return {
+            zoom: Math.min(10, Math.max(1, Number(parsed.zoom) || 1.0)),
+            brightness: Math.min(200, Math.max(50, Number(parsed.brightness) || 100)),
+            filter: typeof parsed.filter === 'string' ? parsed.filter : 'normal',
+          };
+        } catch (err) {
+          return { ...defaultPrefs };
+        }
+      }
+
+      function savePrefs() {
+        try {
+          localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({
+              zoom: state.zoom,
+              brightness: state.brightness,
+              filter: state.filter,
+            })
+          );
+        } catch (err) {
+          // Ignore storage quota / privacy mode errors
+        }
+      }
+
+      const prefs = loadPrefs();
+
+      const state = {
+        stream: null,
+        videoTrack: null,
+        videoDevices: [],
+        currentDeviceIndex: 0,
+        facingMode: 'environment',
+        isCameraActive: false,
+
+        isFrozen: false,
+        isImageMode: false, // True when an image was loaded from disk/gallery
+        frozenSourceCanvas: document.createElement('canvas'), // Holds unscaled captured frame / loaded image
+
+        zoom: prefs.zoom,
+        brightness: prefs.brightness,
+        filter: prefs.filter,
+
+        // Hardware zoom capability
+        hwZoomSupported: false,
+        hwZoomMin: 1,
+        hwZoomMax: 1,
+        hwZoomStep: 0.1,
+
+        // Torch capability
+        torchSupported: false,
+        torchOn: false,
+
+        // Pan & pinch transform (used when frozen / image mode)
+        panX: 0,
+        panY: 0,
+        isDragging: false,
+        lastPointerX: 0,
+        lastPointerY: 0,
+        activePointers: new Map(),
+        initialPinchDist: 0,
+        initialPinchZoom: 1,
+      };
+
+      // ============================================================
+      // 2. DOM REFERENCES
+      // ============================================================
+      const viewport = document.getElementById('viewport');
+      const videoEl = document.getElementById('videoEl');
+      const freezeCanvas = document.getElementById('freezeCanvas');
+      const freezeCtx = freezeCanvas.getContext('2d');
+      const reticle = document.getElementById('reticle');
+
+      const statusBadge = document.getElementById('statusBadge');
+      const statusDot = document.getElementById('statusDot');
+      const statusText = document.getElementById('statusText');
+      const zoomReadout = document.getElementById('zoomReadout');
+      const hwZoomBadge = document.getElementById('hwZoomBadge');
+
+      const errorOverlay = document.getElementById('errorOverlay');
+      const errorTitle = document.getElementById('errorTitle');
+      const errorMessage = document.getElementById('errorMessage');
+      const toastEl = document.getElementById('toast');
+
+      const frozenTools = document.getElementById('frozenTools');
+      const resetViewBtn = document.getElementById('resetViewBtn');
+      const saveSnapBtn = document.getElementById('saveSnapBtn');
+
+      const zoomSlider = document.getElementById('zoomSlider');
+      const zoomSliderLabel = document.getElementById('zoomSliderLabel');
+      const brightnessSlider = document.getElementById('brightnessSlider');
+      const brightnessLabel = document.getElementById('brightnessLabel');
+
+      const torchBtn = document.getElementById('torchBtn');
+      const torchLabel = document.getElementById('torchLabel');
+      const freezeBtn = document.getElementById('freezeBtn');
+      const freezeIcon = document.getElementById('freezeIcon');
+      const freezeText = document.getElementById('freezeText');
+      const secondaryActionBtn = document.getElementById('secondaryActionBtn');
+      const secondaryIcon = document.getElementById('secondaryIcon');
+      const secondaryLabel = document.getElementById('secondaryLabel');
+
+      const switchCamBtn = document.getElementById('switchCamBtn');
+      const openImgTopBtn = document.getElementById('openImgTopBtn');
+      const openImgErrorBtn = document.getElementById('openImgErrorBtn');
+      const retryCamBtn = document.getElementById('retryCamBtn');
+      const imageFileInput = document.getElementById('imageFileInput');
+
+      const filterBtns = Array.from(document.querySelectorAll('.filter-btn'));
+      const zoomPresetBtns = Array.from(document.querySelectorAll('.zoom-preset'));
+
+      // ============================================================
+      // 3. HELPER UTILITIES
+      // ============================================================
+      let toastTimer = null;
+      function showToast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.remove('opacity-0', 'translate-y-2');
+        toastEl.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.remove('opacity-100', 'translate-y-0');
+          toastEl.classList.add('opacity-0', 'translate-y-2');
+        }, 2200);
+      }
+
+      /**
+       * Returns the CSS/Canvas filter string for the active visual aid mode
+       * combined with the current brightness percentage.
+       */
+      function getFilterString() {
+        const b = state.brightness;
+        switch (state.filter) {
+          case 'high-contrast':
+            return `brightness(${Math.round(b * 1.1)}%) contrast(210%) saturate(125%)`;
+          case 'bw-sharp':
+            return `brightness(${Math.round(b * 1.08)}%) grayscale(100%) contrast(260%)`;
+          case 'inverted':
+            return `brightness(${b}%) invert(100%) contrast(135%)`;
+          case 'yellow-black':
+            return `brightness(${b}%) url(#yellow-on-black-filter)`;
+          case 'normal':
+          default:
+            return `brightness(${b}%)`;
+        }
+      }
+
+      // ============================================================
+      // 4. UI SYNCHRONISATION
+      // ============================================================
+      function updateFilterButtonsUI() {
+        filterBtns.forEach((btn) => {
+          const isActive = btn.dataset.filter === state.filter;
+          if (isActive) {
+            btn.className = 'filter-btn shrink-0 min-h-[42px] px-3.5 rounded-xl text-xs font-bold border transition active:scale-95 bg-safety text-oled border-safety shadow-sm';
+          } else {
+            btn.className = 'filter-btn shrink-0 min-h-[42px] px-3.5 rounded-xl text-xs font-bold border transition active:scale-95 bg-surfaceLight text-white/85 border-white/15';
+          }
+        });
+      }
+
+      function updateZoomUI() {
+        const zStr = `${state.zoom.toFixed(1)}x`;
+        zoomReadout.textContent = zStr;
+        zoomSliderLabel.textContent = zStr;
+        zoomSlider.value = state.zoom.toFixed(1);
+
+        zoomPresetBtns.forEach((btn) => {
+          const presetVal = Number(btn.dataset.zoom);
+          const isMatch = Math.abs(state.zoom - presetVal) < 0.05;
+          if (isMatch) {
+            btn.className = 'zoom-preset min-h-[38px] rounded-xl text-xs font-extrabold border transition active:scale-95 bg-safety text-oled border-safety';
+          } else {
+            btn.className = 'zoom-preset min-h-[38px] rounded-xl text-xs font-bold border transition active:scale-95 bg-surfaceLight text-white/85 border-white/15';
+          }
+        });
+      }
+
+      function updateBrightnessUI() {
+        brightnessSlider.value = String(state.brightness);
+        brightnessLabel.textContent = `${state.brightness}%`;
+      }
+
+      function updateTorchUI() {
+        if (!state.torchSupported || state.isFrozen || !state.isCameraActive) {
+          torchBtn.disabled = !state.torchSupported || !state.isCameraActive;
+          torchBtn.className = 'min-h-[56px] rounded-2xl bg-surfaceLight/50 border border-white/10 text-white/35 font-bold text-xs flex flex-col items-center justify-center gap-0.5 cursor-not-allowed';
+          torchLabel.textContent = state.torchSupported ? 'Torch' : 'No Torch';
+          return;
+        }
+        torchBtn.disabled = false;
+        if (state.torchOn) {
+          torchBtn.className = 'min-h-[56px] rounded-2xl bg-safety border border-safety text-oled font-extrabold text-xs flex flex-col items-center justify-center gap-0.5 active:scale-95 transition shadow-md shadow-safety/25';
+          torchLabel.textContent = 'Torch ON';
+        } else {
+          torchBtn.className = 'min-h-[56px] rounded-2xl bg-surfaceLight border border-white/15 text-white font-bold text-xs flex flex-col items-center justify-center gap-0.5 active:scale-95 transition';
+          torchLabel.textContent = 'Torch';
+        }
+      }
+
+      function updateStatusUI() {
+        if (state.isFrozen) {
+          statusBadge.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-safety/20 text-safety border border-safety/40';
+          statusDot.className = 'w-2 h-2 rounded-full bg-safety';
+          statusText.textContent = state.isImageMode ? 'IMAGE' : 'FROZEN';
+
+          freezeText.textContent = state.isCameraActive ? 'LIVE' : 'NEW IMAGE';
+          freezeIcon.innerHTML = state.isCameraActive
+            ? '<polygon points="6,4 20,12 6,20"></polygon>'
+            : '<rect x="3" y="4" width="18" height="16" rx="3"></rect>';
+          freezeBtn.className = 'min-h-[56px] rounded-2xl bg-emerald-500 text-oled font-extrabold text-base tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-[0.97] transition';
+
+          frozenTools.classList.remove('hidden');
+          reticle.classList.add('hidden');
+          videoEl.classList.add('hidden');
+          freezeCanvas.classList.remove('hidden');
+
+          // Swap bottom-right button to Save Snap
+          secondaryLabel.textContent = 'Save Snap';
+          secondaryIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16"></path>';
+        } else {
+          statusBadge.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+          statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 live-dot';
+          statusText.textContent = 'LIVE';
+
+          freezeText.textContent = 'FREEZE';
+          freezeIcon.innerHTML = '<rect x="6" y="5" width="4.5" height="14" rx="1"></rect><rect x="13.5" y="5" width="4.5" height="14" rx="1"></rect>';
+          freezeBtn.className = 'min-h-[56px] rounded-2xl bg-safety text-oled font-extrabold text-base tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-safety/20 active:scale-[0.97] transition';
+
+          frozenTools.classList.add('hidden');
+          reticle.classList.remove('hidden');
+          freezeCanvas.classList.add('hidden');
+          videoEl.classList.remove('hidden');
+
+          // Swap bottom-right button to Open Image
+          secondaryLabel.textContent = 'Open Image';
+          secondaryIcon.innerHTML = '<rect x="3" y="4" width="18" height="16" rx="3"></rect><circle cx="9" cy="10" r="1.5"></circle><path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 20"></path>';
+        }
+
+        hwZoomBadge.classList.toggle('hidden', !state.hwZoomSupported || state.isFrozen || !state.isCameraActive);
+        updateTorchUI();
+      }
+
+      // ============================================================
+      // 5. CAMERA CAPTURE, HARDWARE ZOOM & TORCH
+      // ============================================================
+      function stopCurrentStream() {
+        if (state.stream) {
+          state.stream.getTracks().forEach((t) => t.stop());
+        }
+        state.stream = null;
+        state.videoTrack = null;
+        state.isCameraActive = false;
+        state.torchSupported = false;
+        state.torchOn = false;
+        state.hwZoomSupported = false;
+      }
+
+      async function enumerateVideoDevices() {
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          state.videoDevices = devices.filter((d) => d.kind === 'videoinput');
+          switchCamBtn.classList.toggle('hidden', state.videoDevices.length < 2);
+        } catch (err) {
+          // Non-fatal
+        }
+      }
+
+      function showErrorOverlay(title, message) {
+        errorTitle.textContent = title;
+        errorMessage.textContent = message;
+        errorOverlay.classList.remove('hidden');
+      }
+
+      function hideErrorOverlay() {
+        errorOverlay.classList.add('hidden');
+      }
+
+      async function startCamera(deviceId = null) {
+        stopCurrentStream();
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showErrorOverlay(
+            'Camera API Unavailable',
+            'This browser or connection does not support live camera access (HTTPS is required on mobile). You can still open any photo to zoom, pan, and apply high-contrast filters.'
+          );
+          updateStatusUI();
+          return;
+        }
+
+        const videoConstraints = deviceId
+          ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+          : { facingMode: { ideal: state.facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: videoConstraints,
+            audio: false,
+          });
+
+          state.stream = stream;
+          state.videoTrack = stream.getVideoTracks()[0];
+          state.isCameraActive = true;
+          state.isImageMode = false;
+          state.isFrozen = false;
+
+          videoEl.srcObject = stream;
+          await videoEl.play();
+
+          hideErrorOverlay();
+          detectTrackCapabilities();
+          await enumerateVideoDevices();
+          applyLiveTransforms();
+          updateStatusUI();
+        } catch (err) {
+          let title = 'Camera Unavailable';
+          let msg = 'Unable to start the rear camera. You can still use "Open Image" to inspect any photo.';
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+            title = 'Camera Permission Denied';
+            msg = 'Please allow camera access in your browser settings to use the live magnifier, or tap "Open Image" below to inspect a photo.';
+          } else if (err && (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError')) {
+            title = 'No Camera Detected';
+            msg = 'No rear camera was found on this device. Tap "Open Image" below to zoom and apply filters to an existing picture.';
+          } else if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+            title = 'HTTPS Required';
+            msg = 'Mobile browsers block live camera access on insecure HTTP pages. Open this file via HTTPS or localhost, or use "Open Image" below.';
+          }
+          showErrorOverlay(title, msg);
+          updateStatusUI();
+        }
+      }
+
+      function detectTrackCapabilities() {
+        state.hwZoomSupported = false;
+        state.torchSupported = false;
+
+        if (!state.videoTrack || typeof state.videoTrack.getCapabilities !== 'function') {
+          return;
+        }
+
+        try {
+          const caps = state.videoTrack.getCapabilities();
+          if (caps.zoom && typeof caps.zoom.max === 'number' && caps.zoom.max > caps.zoom.min) {
+            state.hwZoomSupported = true;
+            state.hwZoomMin = caps.zoom.min;
+            state.hwZoomMax = caps.zoom.max;
+            state.hwZoomStep = caps.zoom.step || 0.1;
+          }
+          if (caps.torch === true) {
+            state.torchSupported = true;
+          }
+        } catch (err) {
+          // Device does not expose capabilities
+        }
+      }
+
+      /**
+       * Applies combined hardware zoom (when supported) + smooth CSS digital zoom
+       * and active visual aid filter to the live video element.
+       */
+      async function applyLiveTransforms() {
+        let digitalScale = state.zoom;
+
+        if (state.isCameraActive && state.videoTrack && state.hwZoomSupported) {
+          // Allocate as much of the requested zoom as possible to optical/hardware zoom
+          const targetHwZoom = Math.min(state.hwZoomMax, Math.max(state.hwZoomMin, state.zoom));
+          digitalScale = state.zoom / targetHwZoom;
+
+          try {
+            await state.videoTrack.applyConstraints({
+              advanced: [{ zoom: targetHwZoom }],
+            });
+          } catch (err) {
+            // Fallback silently to full digital zoom if browser rejects constraint
+            digitalScale = state.zoom;
+          }
+        }
+
+        videoEl.style.transform = `scale(${digitalScale.toFixed(3)})`;
+        videoEl.style.filter = getFilterString();
+      }
+
+      async function toggleTorch() {
+        if (!state.videoTrack || !state.torchSupported) {
+          showToast('Torch not supported on this camera');
+          return;
+        }
+        const nextState = !state.torchOn;
+        try {
+          await state.videoTrack.applyConstraints({
+            advanced: [{ torch: nextState }],
+          });
+          state.torchOn = nextState;
+          updateTorchUI();
+          showToast(nextState ? 'Torch ON' : 'Torch OFF');
+        } catch (err) {
+          showToast('Could not toggle torch');
+        }
+      }
+
+      async function switchCamera() {
+        if (state.videoDevices.length < 2) return;
+        state.currentDeviceIndex = (state.currentDeviceIndex + 1) % state.videoDevices.length;
+        const nextDevice = state.videoDevices[state.currentDeviceIndex];
+        await startCamera(nextDevice.deviceId);
+        showToast('Switched camera');
+      }
+
+      // ============================================================
+      // 6. FREEZE FRAME, PAN, PINCH-TO-ZOOM & CANVAS RENDERING
+      // ============================================================
+      function resizeFreezeCanvas() {
+        const rect = viewport.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        freezeCanvas.width = Math.max(1, Math.round(rect.width * dpr));
+        freezeCanvas.height = Math.max(1, Math.round(rect.height * dpr));
+        freezeCanvas.style.width = `${rect.width}px`;
+        freezeCanvas.style.height = `${rect.height}px`;
+      }
+
+      function renderFrozenFrame() {
+        if (!state.isFrozen) return;
+        const src = state.frozenSourceCanvas;
+        if (!src.width || !src.height) return;
+
+        const cw = freezeCanvas.width;
+        const ch = freezeCanvas.height;
+
+        freezeCtx.save();
+        freezeCtx.fillStyle = '#000000';
+        freezeCtx.fillRect(0, 0, cw, ch);
+
+        // Compute base "fit" dimensions (cover for live freeze, contain for loaded images)
+        const srcRatio = src.width / src.height;
+        const canvasRatio = cw / ch;
+        let drawW, drawH;
+
+        if (state.isImageMode) {
+          if (srcRatio > canvasRatio) {
+            drawW = cw;
+            drawH = cw / srcRatio;
+          } else {
+            drawH = ch;
+            drawW = ch * srcRatio;
+          }
+        } else {
+          if (srcRatio > canvasRatio) {
+            drawH = ch;
+            drawW = ch * srcRatio;
+          } else {
+            drawW = cw;
+            drawH = cw / srcRatio;
+          }
+        }
+
+        // Apply pan & zoom from viewport centre
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        freezeCtx.translate(cw / 2 + state.panX * dpr, ch / 2 + state.panY * dpr);
+        freezeCtx.scale(state.zoom, state.zoom);
+
+        // Apply visual aid filter + brightness
+        freezeCtx.filter = getFilterString();
+        freezeCtx.imageSmoothingEnabled = true;
+        freezeCtx.imageSmoothingQuality = 'high';
+
+        freezeCtx.drawImage(src, -drawW / 2, -drawH / 2, drawW, drawH);
+        freezeCtx.restore();
+      }
+
+      function captureCurrentVideoFrame() {
+        const vw = videoEl.videoWidth;
+        const vh = videoEl.videoHeight;
+        if (!vw || !vh) {
+          showToast('Camera frame not ready yet');
+          return false;
+        }
+        const src = state.frozenSourceCanvas;
+        src.width = vw;
+        src.height = vh;
+        const sctx = src.getContext('2d');
+        sctx.drawImage(videoEl, 0, 0, vw, vh);
+        return true;
+      }
+
+      function toggleFreeze() {
+        if (!state.isCameraActive && !state.isImageMode) {
+          imageFileInput.click();
+          return;
+        }
+
+        if (state.isFrozen) {
+          if (state.isCameraActive) {
+            // Return to live view
+            state.isFrozen = false;
+            state.isImageMode = false;
+            state.panX = 0;
+            state.panY = 0;
+            updateStatusUI();
+            applyLiveTransforms();
+          } else {
+            // No camera available, open another image
+            imageFileInput.click();
+          }
+        } else {
+          if (!captureCurrentVideoFrame()) return;
+          state.isFrozen = true;
+          state.isImageMode = false;
+          state.panX = 0;
+          state.panY = 0;
+          resizeFreezeCanvas();
+          updateStatusUI();
+          renderFrozenFrame();
+          showToast('Frame frozen — drag to pan');
+        }
+      }
+
+      function resetFrozenView() {
+        state.panX = 0;
+        state.panY = 0;
+        state.zoom = 1.0;
+        updateZoomUI();
+        savePrefs();
+        if (state.isFrozen) {
+          renderFrozenFrame();
+        } else {
+          applyLiveTransforms();
+        }
+        showToast('View reset');
+      }
+
+      function saveSnapshot() {
+        if (!state.isFrozen) {
+          if (!captureCurrentVideoFrame()) return;
+          resizeFreezeCanvas();
+          state.isFrozen = true;
+          renderFrozenFrame();
+          state.isFrozen = false;
+        } else {
+          renderFrozenFrame();
+        }
+
+        try {
+          const dataUrl = freezeCanvas.toDataURL('image/png');
+          const link = document.createElement('a');
+          const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+          link.download = `rodge-magnifier-${ts}.png`;
+          link.href = dataUrl;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          showToast('Snapshot saved as PNG');
+        } catch (err) {
+          showToast('Could not export image');
+        }
+      }
+
+      // ============================================================
+      // 7. OPEN IMAGE FALLBACK (GALLERY / DESKTOP)
+      // ============================================================
+      function handleImageFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const src = state.frozenSourceCanvas;
+            src.width = img.naturalWidth;
+            src.height = img.naturalHeight;
+            const sctx = src.getContext('2d');
+            sctx.drawImage(img, 0, 0);
+
+            hideErrorOverlay();
+            state.isImageMode = true;
+            state.isFrozen = true;
+            state.panX = 0;
+            state.panY = 0;
+            resizeFreezeCanvas();
+            updateStatusUI();
+            renderFrozenFrame();
+            showToast('Image loaded — pinch or drag to inspect');
+          };
+          img.onerror = () => showToast('Could not load that image');
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      // ============================================================
+      // 8. POINTER GESTURES (PAN & PINCH-TO-ZOOM + MOUSE WHEEL)
+      // ============================================================
+      function getPinchDistance() {
+        const pts = Array.from(state.activePointers.values());
+        if (pts.length < 2) return 0;
+        const dx = pts[0].x - pts[1].x;
+        const dy = pts[0].y - pts[1].y;
+        return Math.hypot(dx, dy);
+      }
+
+      freezeCanvas.addEventListener('pointerdown', (e) => {
+        if (!state.isFrozen) return;
+        freezeCanvas.setPointerCapture(e.pointerId);
+        state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (state.activePointers.size === 1) {
+          state.isDragging = true;
+          state.lastPointerX = e.clientX;
+          state.lastPointerY = e.clientY;
+        } else if (state.activePointers.size === 2) {
+          state.isDragging = false;
+          state.initialPinchDist = getPinchDistance();
+          state.initialPinchZoom = state.zoom;
+        }
+      });
+
+      freezeCanvas.addEventListener('pointermove', (e) => {
+        if (!state.isFrozen || !state.activePointers.has(e.pointerId)) return;
+        state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (state.activePointers.size === 2 && state.initialPinchDist > 0) {
+          const dist = getPinchDistance();
+          const scaleFactor = dist / state.initialPinchDist;
+          state.zoom = Math.min(10.0, Math.max(1.0, state.initialPinchZoom * scaleFactor));
+          updateZoomUI();
+          renderFrozenFrame();
+        } else if (state.activePointers.size === 1 && state.isDragging) {
+          const dx = e.clientX - state.lastPointerX;
+          const dy = e.clientY - state.lastPointerY;
+          state.lastPointerX = e.clientX;
+          state.lastPointerY = e.clientY;
+          state.panX += dx;
+          state.panY += dy;
+          renderFrozenFrame();
+        }
+      });
+
+      function endPointer(e) {
+        if (state.activePointers.has(e.pointerId)) {
+          state.activePointers.delete(e.pointerId);
+        }
+        if (state.activePointers.size < 2) {
+          state.initialPinchDist = 0;
+        }
+        if (state.activePointers.size === 1) {
+          const remaining = Array.from(state.activePointers.values())[0];
+          state.isDragging = true;
+          state.lastPointerX = remaining.x;
+          state.lastPointerY = remaining.y;
+        } else if (state.activePointers.size === 0) {
+          state.isDragging = false;
+          savePrefs();
+        }
+      }
+
+      freezeCanvas.addEventListener('pointerup', endPointer);
+      freezeCanvas.addEventListener('pointercancel', endPointer);
+
+      // Desktop mouse wheel zoom on frozen canvas
+      freezeCanvas.addEventListener(
+        'wheel',
+        (e) => {
+          if (!state.isFrozen) return;
+          e.preventDefault();
+          const delta = e.deltaY < 0 ? 0.25 : -0.25;
+          state.zoom = Math.min(10.0, Math.max(1.0, Number((state.zoom + delta).toFixed(2))));
+          updateZoomUI();
+          savePrefs();
+          renderFrozenFrame();
+        },
+        { passive: false }
+      );
+
+      // ============================================================
+      // 9. CONTROL EVENT LISTENERS
+      // ============================================================
+      zoomSlider.addEventListener('input', (e) => {
+        state.zoom = Math.min(10.0, Math.max(1.0, Number(e.target.value)));
+        updateZoomUI();
+        savePrefs();
+        if (state.isFrozen) {
+          renderFrozenFrame();
+        } else {
+          applyLiveTransforms();
+        }
+      });
+
+      zoomPresetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.zoom = Number(btn.dataset.zoom);
+          updateZoomUI();
+          savePrefs();
+          if (state.isFrozen) {
+            renderFrozenFrame();
+          } else {
+            applyLiveTransforms();
+          }
+        });
+      });
+
+      brightnessSlider.addEventListener('input', (e) => {
+        state.brightness = Number(e.target.value);
+        updateBrightnessUI();
+        savePrefs();
+        if (state.isFrozen) {
+          renderFrozenFrame();
+        } else {
+          applyLiveTransforms();
+        }
+      });
+
+      filterBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.filter = btn.dataset.filter;
+          updateFilterButtonsUI();
+          savePrefs();
+          if (state.isFrozen) {
+            renderFrozenFrame();
+          } else {
+            applyLiveTransforms();
+          }
+        });
+      });
+
+      torchBtn.addEventListener('click', toggleTorch);
+      freezeBtn.addEventListener('click', toggleFreeze);
+      resetViewBtn.addEventListener('click', resetFrozenView);
+      saveSnapBtn.addEventListener('click', saveSnapshot);
+      switchCamBtn.addEventListener('click', switchCamera);
+
+      secondaryActionBtn.addEventListener('click', () => {
+        if (state.isFrozen) {
+          saveSnapshot();
+        } else {
+          imageFileInput.click();
+        }
+      });
+
+      openImgTopBtn.addEventListener('click', () => imageFileInput.click());
+      openImgErrorBtn.addEventListener('click', () => imageFileInput.click());
+      retryCamBtn.addEventListener('click', () => startCamera());
+
+      imageFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        handleImageFile(file);
+        // Reset input so choosing the same file again still fires 'change'
+        e.target.value = '';
+      });
+
+      window.addEventListener('resize', () => {
+        if (state.isFrozen) {
+          resizeFreezeCanvas();
+          renderFrozenFrame();
+        }
+      });
+
+      // ============================================================
+      // 10. INITIALISE
+      // ============================================================
+      updateFilterButtonsUI();
+      updateZoomUI();
+      updateBrightnessUI();
+      updateStatusUI();
+      startCamera();
+    })();
+  </script>
+</body>
+</html>
