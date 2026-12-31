@@ -4,6 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RODGE Magnifier" />
+  <link
+    rel="manifest"
+    href="data:application/manifest+json,%7B%22name%22%3A%22RODGE%20Magnifier%22%2C%22short_name%22%3A%22Magnifier%22%2C%22description%22%3A%22High-contrast%20OLED%20digital%20magnifier%20with%20freeze%2C%20zoom%2C%20filters%2C%20and%20on-device%20OCR%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22orientation%22%3A%22portrait%22%2C%22background_color%22%3A%22%23000000%22%2C%22theme_color%22%3A%22%23000000%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage%2Fsvg%2Bxml%2C%253Csvg%2520xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%2520viewBox%3D%270%200%20512%20512%27%253E%253Crect%2520width%3D%27512%27%2520height%3D%27512%27%2520rx%3D%27112%27%2520fill%3D%27%23000000%27%2F%253E%253Ccircle%2520cx%3D%27224%27%2520cy%3D%27224%27%2520r%3D%27118%27%2520fill%3D%27none%27%2520stroke%3D%27%23FFD700%27%2520stroke-width%3D%2742%27%2F%253E%253Cpath%2520d%3D%27M312%20312L416%20416%27%2520stroke%3D%27%23FFD700%27%2520stroke-width%3D%2748%27%2520stroke-linecap%3D%27round%27%2F%253E%253C%2Fsvg%253E%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image%2Fsvg%2Bxml%22%2C%22purpose%22%3A%22any%20maskable%22%7D%5D%7D"
+  />
   <title>RODGE Magnifier</title>
 
   <!-- Tailwind CSS -->
@@ -274,39 +282,12 @@
       </button>
     </div>
 
-    <!-- Floating Frozen Toolbar (Pan hint + Reset View + Save Snap) -->
+    <!-- Auto-fading Pan & Pinch Hint Pill (only shown briefly on freeze) -->
     <div
-      id="frozenTools"
-      class="hidden absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none"
+      id="panHint"
+      class="pointer-events-none opacity-0 transition-opacity duration-500 absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-oled/85 border border-white/20 text-[11px] font-semibold text-white/90 backdrop-blur-md whitespace-nowrap shadow-lg"
     >
-      <div class="pointer-events-auto px-3 py-1.5 rounded-full bg-oled/80 border border-white/15 text-[11px] font-medium text-white/85 backdrop-blur-md">
-        Drag to pan • Pinch to zoom
-      </div>
-
-      <div class="pointer-events-auto flex items-center gap-2">
-        <button
-          id="resetViewBtn"
-          type="button"
-          class="min-h-[44px] px-3.5 rounded-xl bg-surface/90 border border-white/20 text-white text-xs font-semibold active:scale-95 transition flex items-center gap-1.5 shadow-lg"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5"></path>
-            <path stroke-linecap="round" stroke-linejoin="round" d="M20 9A8 8 0 006.3 5.3L4 9M4 15a8 8 0 0013.7 3.7L20 15"></path>
-          </svg>
-          Reset
-        </button>
-
-        <button
-          id="saveSnapBtn"
-          type="button"
-          class="min-h-[44px] px-3.5 rounded-xl bg-safety text-oled text-xs font-bold active:scale-95 transition flex items-center gap-1.5 shadow-lg"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16"></path>
-          </svg>
-          Save Snap
-        </button>
-      </div>
+      Drag to pan • Pinch to zoom
     </div>
 
     <!-- Hardware Zoom Indicator Pill (subtle top-left) -->
@@ -364,6 +345,150 @@
       Message
     </div>
   </main>
+
+  <!-- Compact Non-Overlapping Frozen Action Strip (sits cleanly BELOW viewfinder) -->
+  <div
+    id="frozenActionBar"
+    class="hidden z-30 bg-surface border-t border-white/10 px-3 py-2 flex items-center justify-between gap-2 shrink-0"
+  >
+    <button
+      id="resetViewBtn"
+      type="button"
+      class="min-h-[46px] px-4 rounded-xl bg-surfaceLight border border-white/15 text-white text-xs font-bold active:scale-95 transition flex items-center gap-1.5 shrink-0"
+    >
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5"></path>
+        <path stroke-linecap="round" stroke-linejoin="round" d="M20 9A8 8 0 006.3 5.3L4 9M4 15a8 8 0 0013.7 3.7L20 15"></path>
+      </svg>
+      Reset View
+    </button>
+
+    <button
+      id="readTextBtn"
+      type="button"
+      class="flex-1 min-h-[46px] px-4 rounded-xl bg-safety text-oled text-xs font-extrabold tracking-wide active:scale-[0.98] transition flex items-center justify-center gap-2 shadow-sm"
+    >
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2"></path>
+        <path stroke-linecap="round" stroke-linejoin="round" d="M7 9h10M7 12h10M7 15h6"></path>
+      </svg>
+      Read Text (OCR)
+    </button>
+  </div>
+
+  <!-- OCR High-Contrast Bottom Drawer / Modal -->
+  <div
+    id="ocrDrawer"
+    class="hidden fixed inset-0 z-50 flex flex-col justify-end bg-oled/75 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="ocrDrawerTitle"
+  >
+    <div class="safe-bottom w-full max-h-[82dvh] bg-surface border-t-2 border-safety rounded-t-3xl flex flex-col shadow-2xl overflow-hidden">
+      <!-- Drawer Header -->
+      <div class="flex items-center justify-between px-4 py-3 border-b border-white/10 shrink-0">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-lg bg-safety/15 border border-safety/40 text-safety flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 9h10M7 12h10M7 15h6"></path>
+            </svg>
+          </div>
+          <h2 id="ocrDrawerTitle" class="text-sm font-extrabold text-white tracking-tight">Extracted Text (OCR)</h2>
+        </div>
+
+        <button
+          id="ocrCloseBtn"
+          type="button"
+          aria-label="Close OCR reader"
+          class="min-h-[42px] px-3 rounded-xl bg-surfaceLight border border-white/15 text-white text-xs font-bold active:scale-95 transition flex items-center gap-1"
+        >
+          Close
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Loading Progress Section -->
+      <div id="ocrLoading" class="px-5 py-8 flex flex-col items-center gap-4 text-center">
+        <div class="w-10 h-10 rounded-full border-4 border-white/15 border-t-safety animate-spin"></div>
+        <div class="w-full max-w-xs">
+          <p id="ocrStatusLabel" class="text-sm font-bold text-white mb-2">Loading OCR engine…</p>
+          <div class="w-full h-3 rounded-full bg-surfaceLight border border-white/10 overflow-hidden">
+            <div
+              id="ocrProgressBar"
+              class="h-full bg-safety rounded-full transition-all duration-150"
+              style="width: 4%;"
+            ></div>
+          </div>
+          <p id="ocrProgressPct" class="text-xs font-semibold text-safety mt-1.5 tabular-nums">4%</p>
+        </div>
+      </div>
+
+      <!-- Extracted Text Area (Scrollable, Large Adjustable Font) -->
+      <div id="ocrContent" class="hidden flex-1 overflow-y-auto px-4 py-4">
+        <p
+          id="ocrTextOutput"
+          class="text-white leading-relaxed font-medium whitespace-pre-wrap select-text bg-oled border border-white/15 rounded-2xl p-4"
+          style="font-size: 20px;"
+        ></p>
+      </div>
+
+      <!-- OCR Action Controls (Font Size + Copy + Read Aloud / Stop) -->
+      <div id="ocrControls" class="hidden px-4 pt-3 pb-2 border-t border-white/10 bg-surface flex flex-col gap-2.5 shrink-0">
+        <!-- Font size row -->
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-white/60">Text Size</span>
+          <div class="flex items-center gap-2">
+            <button
+              id="ocrFontDecBtn"
+              type="button"
+              aria-label="Decrease text size"
+              class="min-h-[42px] min-w-[48px] px-3 rounded-xl bg-surfaceLight border border-white/15 text-white text-sm font-extrabold active:scale-95 transition"
+            >
+              A-
+            </button>
+            <span id="ocrFontSizeLabel" class="text-xs font-bold text-safety w-10 text-center tabular-nums">20px</span>
+            <button
+              id="ocrFontIncBtn"
+              type="button"
+              aria-label="Increase text size"
+              class="min-h-[42px] min-w-[48px] px-3 rounded-xl bg-surfaceLight border border-white/15 text-white text-sm font-extrabold active:scale-95 transition"
+            >
+              A+
+            </button>
+          </div>
+        </div>
+
+        <!-- Copy & Read Aloud row -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <button
+            id="ocrCopyBtn"
+            type="button"
+            class="min-h-[52px] rounded-2xl bg-surfaceLight border border-white/20 text-white text-sm font-bold flex items-center justify-center gap-2 active:scale-95 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"></path>
+            </svg>
+            Copy Text
+          </button>
+
+          <button
+            id="ocrSpeakBtn"
+            type="button"
+            class="min-h-[52px] rounded-2xl bg-safety text-oled text-sm font-extrabold flex items-center justify-center gap-2 active:scale-95 transition"
+          >
+            <svg id="ocrSpeakIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"></path>
+            </svg>
+            <span id="ocrSpeakLabel">Read Aloud</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Bottom Control Dock (One-Handed OLED Layout) -->
   <section class="safe-bottom z-30 bg-surface border-t border-white/10 px-3 pt-2.5 flex flex-col gap-2.5 shrink-0">
@@ -605,9 +730,27 @@
       const errorMessage = document.getElementById('errorMessage');
       const toastEl = document.getElementById('toast');
 
-      const frozenTools = document.getElementById('frozenTools');
+      const panHint = document.getElementById('panHint');
+      const frozenActionBar = document.getElementById('frozenActionBar');
       const resetViewBtn = document.getElementById('resetViewBtn');
-      const saveSnapBtn = document.getElementById('saveSnapBtn');
+      const readTextBtn = document.getElementById('readTextBtn');
+
+      const ocrDrawer = document.getElementById('ocrDrawer');
+      const ocrCloseBtn = document.getElementById('ocrCloseBtn');
+      const ocrLoading = document.getElementById('ocrLoading');
+      const ocrStatusLabel = document.getElementById('ocrStatusLabel');
+      const ocrProgressBar = document.getElementById('ocrProgressBar');
+      const ocrProgressPct = document.getElementById('ocrProgressPct');
+      const ocrContent = document.getElementById('ocrContent');
+      const ocrTextOutput = document.getElementById('ocrTextOutput');
+      const ocrControls = document.getElementById('ocrControls');
+      const ocrFontDecBtn = document.getElementById('ocrFontDecBtn');
+      const ocrFontIncBtn = document.getElementById('ocrFontIncBtn');
+      const ocrFontSizeLabel = document.getElementById('ocrFontSizeLabel');
+      const ocrCopyBtn = document.getElementById('ocrCopyBtn');
+      const ocrSpeakBtn = document.getElementById('ocrSpeakBtn');
+      const ocrSpeakIcon = document.getElementById('ocrSpeakIcon');
+      const ocrSpeakLabel = document.getElementById('ocrSpeakLabel');
 
       const zoomSlider = document.getElementById('zoomSlider');
       const zoomSliderLabel = document.getElementById('zoomSliderLabel');
@@ -733,7 +876,7 @@
             : '<rect x="3" y="4" width="18" height="16" rx="3"></rect>';
           freezeBtn.className = 'min-h-[56px] rounded-2xl bg-emerald-500 text-oled font-extrabold text-base tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-[0.97] transition';
 
-          frozenTools.classList.remove('hidden');
+          frozenActionBar.classList.remove('hidden');
           reticle.classList.add('hidden');
           videoEl.classList.add('hidden');
           freezeCanvas.classList.remove('hidden');
@@ -750,7 +893,8 @@
           freezeIcon.innerHTML = '<rect x="6" y="5" width="4.5" height="14" rx="1"></rect><rect x="13.5" y="5" width="4.5" height="14" rx="1"></rect>';
           freezeBtn.className = 'min-h-[56px] rounded-2xl bg-safety text-oled font-extrabold text-base tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-safety/20 active:scale-[0.97] transition';
 
-          frozenTools.classList.add('hidden');
+          hidePanHint();
+          frozenActionBar.classList.add('hidden');
           reticle.classList.remove('hidden');
           freezeCanvas.classList.add('hidden');
           videoEl.classList.remove('hidden');
@@ -762,6 +906,23 @@
 
         hwZoomBadge.classList.toggle('hidden', !state.hwZoomSupported || state.isFrozen || !state.isCameraActive);
         updateTorchUI();
+      }
+
+      // Auto-fading Pan & Pinch hint helpers
+      let panHintTimer = null;
+      function showPanHint() {
+        clearTimeout(panHintTimer);
+        panHint.classList.remove('opacity-0');
+        panHint.classList.add('opacity-100');
+        panHintTimer = setTimeout(() => {
+          hidePanHint();
+        }, 2500);
+      }
+
+      function hidePanHint() {
+        clearTimeout(panHintTimer);
+        panHint.classList.remove('opacity-100');
+        panHint.classList.add('opacity-0');
       }
 
       // ============================================================
@@ -1034,7 +1195,7 @@
           resizeFreezeCanvas();
           updateStatusUI();
           renderFrozenFrame();
-          showToast('Frame frozen — drag to pan');
+          showPanHint();
         }
       }
 
@@ -1101,12 +1262,170 @@
             resizeFreezeCanvas();
             updateStatusUI();
             renderFrozenFrame();
-            showToast('Image loaded — pinch or drag to inspect');
+            showPanHint();
           };
           img.onerror = () => showToast('Could not load that image');
           img.src = e.target.result;
         };
         reader.readAsDataURL(file);
+      }
+
+      // ============================================================
+      // 7B. ON-DEVICE OCR (LAZY TESSERACT.JS) & SPEECH SYNTHESIS
+      // ============================================================
+      let ocrScriptLoaded = false;
+      let ocrFontSize = 20;
+      let isSpeaking = false;
+
+      function setOcrProgress(label, pct) {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        ocrStatusLabel.textContent = label;
+        ocrProgressBar.style.width = `${clamped}%`;
+        ocrProgressPct.textContent = `${clamped}%`;
+      }
+
+      function loadTesseractScript() {
+        if (ocrScriptLoaded && window.Tesseract) {
+          return Promise.resolve();
+        }
+        return new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+          script.async = true;
+          script.onload = () => {
+            ocrScriptLoaded = true;
+            resolve();
+          };
+          script.onerror = () => reject(new Error('Could not load Tesseract.js from CDN'));
+          document.head.appendChild(script);
+        });
+      }
+
+      function stopSpeech() {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+        isSpeaking = false;
+        ocrSpeakLabel.textContent = 'Read Aloud';
+        ocrSpeakBtn.className = 'min-h-[52px] rounded-2xl bg-safety text-oled text-sm font-extrabold flex items-center justify-center gap-2 active:scale-95 transition';
+        ocrSpeakIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"></path><path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"></path>';
+      }
+
+      function toggleSpeech() {
+        if (!('speechSynthesis' in window)) {
+          showToast('Read aloud is not supported in this browser');
+          return;
+        }
+        if (isSpeaking) {
+          stopSpeech();
+          return;
+        }
+        const text = ocrTextOutput.textContent.trim();
+        if (!text) {
+          showToast('No text to read aloud');
+          return;
+        }
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'en-GB';
+
+        // Prefer a British English voice if available on the device
+        const voices = window.speechSynthesis.getVoices();
+        const gbVoice =
+          voices.find((v) => v.lang === 'en-GB' || v.lang === 'en_GB') ||
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en-gb'));
+        if (gbVoice) {
+          utterance.voice = gbVoice;
+        }
+
+        utterance.onend = stopSpeech;
+        utterance.onerror = stopSpeech;
+
+        isSpeaking = true;
+        ocrSpeakLabel.textContent = 'Stop';
+        ocrSpeakBtn.className = 'min-h-[52px] rounded-2xl bg-red-500 text-white text-sm font-extrabold flex items-center justify-center gap-2 active:scale-95 transition';
+        ocrSpeakIcon.innerHTML = '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"></rect>';
+
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utterance);
+      }
+
+      function copyOcrText() {
+        const text = ocrTextOutput.textContent;
+        if (!text || !text.trim()) {
+          showToast('Nothing to copy');
+          return;
+        }
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Text copied to clipboard');
+        } catch (err) {
+          showToast('Could not copy text');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function closeOcrDrawer() {
+        stopSpeech();
+        ocrDrawer.classList.add('hidden');
+      }
+
+      async function runOcrOnFrozenFrame() {
+        if (!state.isFrozen) return;
+        stopSpeech();
+
+        // Open drawer in loading state
+        ocrDrawer.classList.remove('hidden');
+        ocrLoading.classList.remove('hidden');
+        ocrContent.classList.add('hidden');
+        ocrControls.classList.add('hidden');
+        setOcrProgress('Loading OCR engine…', 5);
+
+        try {
+          await loadTesseractScript();
+          setOcrProgress('Preparing zoomed image…', 15);
+
+          // Render the current zoomed/filtered view so OCR reads exactly what's on screen
+          renderFrozenFrame();
+          const imageDataUrl = freezeCanvas.toDataURL('image/png');
+
+          const result = await window.Tesseract.recognize(imageDataUrl, 'eng', {
+            logger: (m) => {
+              if (!m || !m.status) return;
+              const p = typeof m.progress === 'number' ? m.progress : 0;
+              if (m.status === 'loading tesseract core') {
+                setOcrProgress('Loading OCR core…', 15 + p * 20);
+              } else if (m.status === 'initializing tesseract') {
+                setOcrProgress('Initialising OCR…', 35 + p * 10);
+              } else if (m.status === 'loading language traineddata') {
+                setOcrProgress('Downloading English model…', 45 + p * 25);
+              } else if (m.status === 'recognizing text') {
+                setOcrProgress('Reading text…', 70 + p * 30);
+              }
+            },
+          });
+
+          const extracted = (result && result.data && result.data.text ? result.data.text : '').trim();
+          ocrTextOutput.textContent = extracted || 'No clear text detected. Try zooming in closer, brightening the image, or switching to B&W Sharp filter.';
+          ocrTextOutput.style.fontSize = `${ocrFontSize}px`;
+          ocrFontSizeLabel.textContent = `${ocrFontSize}px`;
+
+          ocrLoading.classList.add('hidden');
+          ocrContent.classList.remove('hidden');
+          ocrControls.classList.remove('hidden');
+        } catch (err) {
+          ocrLoading.classList.add('hidden');
+          ocrContent.classList.remove('hidden');
+          ocrControls.classList.remove('hidden');
+          ocrTextOutput.textContent = 'OCR could not run. Please check your internet connection for the first-time engine download and try again.';
+        }
       }
 
       // ============================================================
@@ -1122,6 +1441,7 @@
 
       freezeCanvas.addEventListener('pointerdown', (e) => {
         if (!state.isFrozen) return;
+        hidePanHint();
         freezeCanvas.setPointerCapture(e.pointerId);
         state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -1247,8 +1567,25 @@
       torchBtn.addEventListener('click', toggleTorch);
       freezeBtn.addEventListener('click', toggleFreeze);
       resetViewBtn.addEventListener('click', resetFrozenView);
-      saveSnapBtn.addEventListener('click', saveSnapshot);
+      readTextBtn.addEventListener('click', runOcrOnFrozenFrame);
       switchCamBtn.addEventListener('click', switchCamera);
+
+      ocrCloseBtn.addEventListener('click', closeOcrDrawer);
+      ocrDrawer.addEventListener('click', (e) => {
+        if (e.target === ocrDrawer) closeOcrDrawer();
+      });
+      ocrCopyBtn.addEventListener('click', copyOcrText);
+      ocrSpeakBtn.addEventListener('click', toggleSpeech);
+      ocrFontDecBtn.addEventListener('click', () => {
+        ocrFontSize = Math.max(14, ocrFontSize - 2);
+        ocrTextOutput.style.fontSize = `${ocrFontSize}px`;
+        ocrFontSizeLabel.textContent = `${ocrFontSize}px`;
+      });
+      ocrFontIncBtn.addEventListener('click', () => {
+        ocrFontSize = Math.min(36, ocrFontSize + 2);
+        ocrTextOutput.style.fontSize = `${ocrFontSize}px`;
+        ocrFontSizeLabel.textContent = `${ocrFontSize}px`;
+      });
 
       secondaryActionBtn.addEventListener('click', () => {
         if (state.isFrozen) {
